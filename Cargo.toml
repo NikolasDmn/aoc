@@ -11,3 +11,11 @@ path = "aoc.rs"
 itertools = "0.14.0"
 memory-stats = "1.2.0"
 rayon = "1.11.0"
+
+[[bin]]
+name = "1_1"
+path = "./01/part1.rs"
+
+[[bin]]
+name = "1_2"
+path = "./01/part2.rs"
