@@ -1,67 +1,43 @@
 use aoc;
 use itertools::Itertools;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::collections::HashSet;
 
-const EXPECTED: usize = 0;
+const EXPECTED: usize = 6;
 
 aoc::solution!(EXPECTED, solve);
 
 fn solve(input: &str) -> usize {
-    let points: Vec<(f32, f32)> = input
-        .lines()
-        .map(|l| {
-            l.chars()
-                .enumerate()
-                .filter(|(_, c)| c == &'#')
-                .map(|(i, _)| i)
-        })
-        .enumerate()
-        .map(|(x, ys)| {
-            ys.map(|y| (x as f32, y as f32))
-                .collect::<Vec<(f32, f32)>>()
-        })
-        .flatten()
+    let grid: Vec<&[u8]> = input.lines().map(|l| l.as_bytes()).collect();
+    let h = grid.len() as i64;
+    let w = grid.iter().map(|r| r.len()).max().unwrap_or(0) as i64;
+    let has = |x: i64, y: i64| {
+        x >= 0 && y >= 0 && x < h && y < w && grid[x as usize].get(y as usize) == Some(&b'#')
+    };
+
+    let points: Vec<(i64, i64)> = (0..h)
+        .flat_map(|x| (0..w).map(move |y| (x, y)))
+        .filter(|&(x, y)| has(x, y))
         .collect();
-    let mut distances = vec![];
-    for point in &points {
-        distances.push(vec![]);
-        let len = distances.len() - 1;
-        for point2 in &points {
-            distances[len].push(
-                (((point.0 * point.0 + point2.0 * point2.0)
-                    + (point.1 * point.1 + point2.1 * point2.1))
-                    .sqrt()
-                    * 1000.0) as usize,
-            );
-        }
-    }
-    let mut counter = 0;
-    let mut seen: HashSet<Vec<usize>> = HashSet::new();
-    for p in 0..points.len() {
-        let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
-        for p2 in 0..points.len() {
-            groups.entry(distances[p][p2]).or_default().push(p2);
-        }
-        for l in groups.keys() {
-            if groups[l].len() < 2 {
-                continue;
-            }
-            for perm in groups[l].iter().permutations(2).unique() {
-                let &[p2, p3] = perm.as_slice() else {
-                    unreachable!()
-                };
-                for p4 in 0..points.len() {
-                    if distances[*p2][p4] == *l && distances[*p3][p4] == *l {
-                        if HashSet::from_list(vec![p, *p2, *p3, p4]).len() != 4 {
-                            continue;
-                        }
-                        seen.insert(vec![p, *p2, *p3, p4].into_iter().sorted().collect());
-                    }
+
+    let counts: usize = points
+        .par_iter()
+        .enumerate()
+        .map(|(i, &a)| {
+            let mut local = 0;
+            for &b in &points[i + 1..] {
+                let (sx, sy) = (a.0 + b.0, a.1 + b.1);
+                let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+                if ((sx - dy) & 1) != 0 || ((sy + dx) & 1) != 0 {
+                    continue;
+                }
+                if has((sx - dy) / 2, (sy + dx) / 2) && has((sx + dy) / 2, (sy - dx) / 2) {
+                    local += 1;
                 }
             }
-        }
-    }
-    println!("{seen:?}");
-    seen.len()
+            local
+        })
+        .sum();
+    counts / 2
 }
