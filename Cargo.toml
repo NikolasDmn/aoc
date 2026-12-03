@@ -19,3 +19,11 @@ path = "./01/part1.rs"
 [[bin]]
 name = "1_2"
 path = "./01/part2.rs"
+
+[[bin]]
+name = "3_1"
+path = "./03/part1.rs"
+
+[[bin]]
+name = "3_2"
+path = "./03/part2.rs"
