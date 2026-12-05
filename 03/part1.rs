@@ -21,7 +21,6 @@ fn solve(input: &str) -> usize {
                     && grid[x][y + length]
                     && grid[x + length][y + length]
                 {
-                    println!("x: {}, y: {}, l: {}", x, y, length);
                     count += 1
                 }
             }
