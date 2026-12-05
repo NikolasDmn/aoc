@@ -1,7 +1,7 @@
-use std::fmt::Display;
-use std::time::Instant;
-use std::hint::black_box;
 use memory_stats::memory_stats;
+use std::fmt::Display;
+use std::hint::black_box;
+use std::time::Instant;
 
 // Colors
 pub const GREEN: &str = "\x1b[32m";
@@ -16,6 +16,13 @@ macro_rules! solution {
     ($expected:expr, $solve:ident) => {
         fn main() {
             let sample = include_str!("sample.txt");
+            let input = include_str!("input.txt");
+            $crate::run($solve, $expected, sample, input);
+        }
+    };
+    ($expected:expr, $solve:ident, $sample:literal) => {
+        fn main() {
+            let sample = include_str!($sample);
             let input = include_str!("input.txt");
             $crate::run($solve, $expected, sample, input);
         }
@@ -49,10 +56,10 @@ where
 
     // 2. Real Input Run
     println!("{}🚀 Running Real Input...{}", BOLD, RESET);
-    
+
     // Snapshot memory before (baseline)
     let mem_before = memory_stats().map(|s| s.physical_mem).unwrap_or(0);
-    
+
     let start_input = Instant::now();
     let ans = black_box(solve_func(input));
     let dur_input = start_input.elapsed();
@@ -79,3 +86,4 @@ fn format_mem(bytes: usize) -> String {
         format!("{:.2} MB", bytes as f64 / (1024.0 * 1024.0))
     }
 }
+
