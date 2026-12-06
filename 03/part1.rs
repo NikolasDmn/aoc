@@ -1,30 +1,27 @@
-use aoc;
-use itertools::Itertools;
+use aoc::prelude::*;
 
 const EXPECTED: usize = 5;
 
 aoc::solution!(EXPECTED, solve);
 
-fn solve(input: &str) -> usize {
-    let grid: Vec<Vec<bool>> = input
-        .lines()
-        .map(|l| l.chars().map(|c| c == '#').collect::<Vec<bool>>())
-        .collect();
+fn solve(input: &str) -> Res<usize> {
+    let g = Grid::parse(input);
+    let has = |p: Point| g.get(p) == Some(&'#');
 
-    let mut count = 0;
+    let points: Vec<Point> = g.points().filter(|&p| has(p)).collect();
 
-    for length in 1..grid.len() {
-        for x in 0..(grid.len() - length) {
-            for y in 0..(grid[0].len() - length) {
-                if grid[x][y]
-                    && grid[x + length][y]
-                    && grid[x][y + length]
-                    && grid[x + length][y + length]
-                {
-                    count += 1
-                }
-            }
-        }
-    }
-    count
+    Ok(points
+        .iter()
+        .enumerate()
+        .map(|(i, &p)| {
+            points[i + 1..]
+                .iter()
+                .take_while(|q| q.y == p.y)
+                .filter(|&&q| {
+                    let down = Point::new(0, q.x - p.x);
+                    has(p + down) && has(q + down)
+                })
+                .count()
+        })
+        .sum())
 }

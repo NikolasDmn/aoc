@@ -188,19 +188,20 @@ pub fn is_prime<T: Int>(n: T) -> bool {
     true
 }
 
-/// All primes `<= limit`.
-pub fn sieve(limit: usize) -> Vec<usize> {
-    if limit < 2 {
-        return vec![];
-    }
-    let mut is = vec![true; limit + 1];
+/// All primes `<= limit`, as any integer type.
+pub fn sieve<T: Int>(limit: T) -> Vec<T> {
+    let lim: usize = match NumCast::from(limit) {
+        Some(l) if l >= 2 => l,
+        _ => return vec![],
+    };
+    let mut is = vec![true; lim + 1];
     is[0] = false;
     is[1] = false;
     let mut i = 2;
-    while i * i <= limit {
+    while i * i <= lim {
         if is[i] {
             let mut j = i * i;
-            while j <= limit {
+            while j <= lim {
                 is[j] = false;
                 j += i;
             }
@@ -210,7 +211,7 @@ pub fn sieve(limit: usize) -> Vec<usize> {
     is.iter()
         .enumerate()
         .filter(|&(_, &p)| p)
-        .map(|(i, _)| i)
+        .filter_map(|(i, _)| NumCast::from(i))
         .collect()
 }
 
@@ -347,7 +348,9 @@ mod tests {
         assert!(is_prime(
             170_141_183_460_469_231_731_687_303_715_884_105_727u128
         )); // 2^127 - 1
-        assert_eq!(sieve(30), vec![2, 3, 5, 7, 11, 13, 17, 19, 23, 29]);
+        assert_eq!(sieve(30usize), vec![2, 3, 5, 7, 11, 13, 17, 19, 23, 29]);
+        assert_eq!(sieve(30u8), vec![2u8, 3, 5, 7, 11, 13, 17, 19, 23, 29]);
+        assert_eq!(sieve(-5i32), Vec::<i32>::new());
         assert_eq!(factorize(360), vec![(2, 3), (3, 2), (5, 1)]);
         assert_eq!(factorize(97), vec![(97, 1)]);
         assert_eq!(factorize(1), vec![]);

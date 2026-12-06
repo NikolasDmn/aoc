@@ -49,7 +49,7 @@ pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 pub mod prelude {
     pub use crate::ds::UnionFind;
     pub use crate::geom::{
-        DIRS4, DIRS8, DOWN, Isometry, LEFT, Mat2, Point, Point3, Point4, PointN, RIGHT, UP,
+        Coord, DIRS4, DIRS8, DOWN, Isometry, LEFT, Mat2, Point, Point3, Point4, PointN, RIGHT, UP,
     };
     pub use crate::graph::{Graph, WeightedGraph, astar, dijkstra};
     pub use crate::grid::Grid;

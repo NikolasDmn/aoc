@@ -1,19 +1,49 @@
+use num_traits::{NumCast, PrimInt, Signed};
+use std::fmt::Debug;
 use std::ops::{Add, AddAssign, Mul, Neg, Sub, SubAssign};
 
-/// 2D integer point/vector. `x` is the column, `y` is the row (down is +y).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Point {
-    pub x: i64,
-    pub y: i64,
+/// Coordinate type for the geometry types: any signed primitive integer
+/// (`i8` .. `i128`, `isize`). Everything defaults to `i64`, so plain `Point`
+/// means `Point<i64>`.
+pub trait Coord: PrimInt + Signed + Debug {}
+impl<T: PrimInt + Signed + Debug> Coord for T {}
+
+fn c<T: Coord>(v: i64) -> T {
+    NumCast::from(v).expect("direction constant does not fit the coordinate type")
 }
 
-impl Point {
-    pub const fn new(x: i64, y: i64) -> Self {
+/// 2D integer point/vector. `x` is the column, `y` is the row (down is +y).
+/// `Point` is `Point<i64>`; use e.g. `Point<i32>` for a smaller type.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Point<T = i64> {
+    pub x: T,
+    pub y: T,
+}
+
+impl<T> Point<T> {
+    pub const fn new(x: T, y: T) -> Self {
         Self { x, y }
     }
+}
 
-    pub fn manhattan(self, other: Point) -> i64 {
-        (self.x - other.x).abs() + (self.y - other.y).abs()
+impl<T: Coord> Point<T> {
+    pub fn manhattan(self, other: Self) -> T {
+        Signed::abs(&(self.x - other.x)) + Signed::abs(&(self.y - other.y))
+    }
+
+    /// Convert to another coordinate type. `None` if a value does not fit.
+    pub fn cast<U: Coord>(self) -> Option<Point<U>> {
+        Some(Point::new(NumCast::from(self.x)?, NumCast::from(self.y)?))
+    }
+
+    /// Up, right, down, left (clockwise), in this coordinate type.
+    pub fn dirs4() -> [Self; 4] {
+        DIRS4.map(|d| Point::new(c(d.x), c(d.y)))
+    }
+
+    /// Clockwise from up, in this coordinate type.
+    pub fn dirs8() -> [Self; 8] {
+        DIRS8.map(|d| Point::new(c(d.x), c(d.y)))
     }
 }
 
@@ -22,9 +52,9 @@ pub const DOWN: Point = Point::new(0, 1);
 pub const LEFT: Point = Point::new(-1, 0);
 pub const RIGHT: Point = Point::new(1, 0);
 
-/// Up, right, down, left (clockwise).
+/// Up, right, down, left (clockwise). `i64`; see [`Point::dirs4`] for other types.
 pub const DIRS4: [Point; 4] = [UP, RIGHT, DOWN, LEFT];
-/// Clockwise from up.
+/// Clockwise from up. `i64`; see [`Point::dirs8`] for other types.
 pub const DIRS8: [Point; 8] = [
     Point::new(0, -1),
     Point::new(1, -1),
@@ -36,47 +66,47 @@ pub const DIRS8: [Point; 8] = [
     Point::new(-1, -1),
 ];
 
-impl Add for Point {
-    type Output = Point;
-    fn add(self, o: Point) -> Point {
+impl<T: Coord> Add for Point<T> {
+    type Output = Self;
+    fn add(self, o: Self) -> Self {
         Point::new(self.x + o.x, self.y + o.y)
     }
 }
-impl Sub for Point {
-    type Output = Point;
-    fn sub(self, o: Point) -> Point {
+impl<T: Coord> Sub for Point<T> {
+    type Output = Self;
+    fn sub(self, o: Self) -> Self {
         Point::new(self.x - o.x, self.y - o.y)
     }
 }
-impl Neg for Point {
-    type Output = Point;
-    fn neg(self) -> Point {
+impl<T: Coord> Neg for Point<T> {
+    type Output = Self;
+    fn neg(self) -> Self {
         Point::new(-self.x, -self.y)
     }
 }
-impl Mul<i64> for Point {
-    type Output = Point;
-    fn mul(self, k: i64) -> Point {
+impl<T: Coord> Mul<T> for Point<T> {
+    type Output = Self;
+    fn mul(self, k: T) -> Self {
         Point::new(self.x * k, self.y * k)
     }
 }
-impl AddAssign for Point {
-    fn add_assign(&mut self, o: Point) {
+impl<T: Coord> AddAssign for Point<T> {
+    fn add_assign(&mut self, o: Self) {
         *self = *self + o;
     }
 }
-impl SubAssign for Point {
-    fn sub_assign(&mut self, o: Point) {
+impl<T: Coord> SubAssign for Point<T> {
+    fn sub_assign(&mut self, o: Self) {
         *self = *self - o;
     }
 }
-impl From<(i64, i64)> for Point {
-    fn from((x, y): (i64, i64)) -> Point {
+impl<T> From<(T, T)> for Point<T> {
+    fn from((x, y): (T, T)) -> Self {
         Point::new(x, y)
     }
 }
-impl From<Point> for (i64, i64) {
-    fn from(p: Point) -> (i64, i64) {
+impl<T> From<Point<T>> for (T, T) {
+    fn from(p: Point<T>) -> (T, T) {
         (p.x, p.y)
     }
 }
@@ -86,51 +116,72 @@ impl From<Point> for (i64, i64) {
 // ---------------------------------------------------------------------------
 
 /// Integer point in `N` dimensions. `PointN<3>` is available as [`Point3`].
+/// The coordinate type defaults to `i64`: `PointN<3, i32>` for another one.
 /// (`Point` stays the 2D type with named `x`/`y` fields; `PointN<2>` converts
 /// to and from it.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PointN<const N: usize>(pub [i64; N]);
+pub struct PointN<const N: usize, T = i64>(pub [T; N]);
 
 pub type Point3 = PointN<3>;
 pub type Point4 = PointN<4>;
 
-impl<const N: usize> Default for PointN<N> {
+impl<const N: usize, T: Coord> Default for PointN<N, T> {
     fn default() -> Self {
-        Self([0; N])
+        Self::zero()
     }
 }
 
-impl<const N: usize> PointN<N> {
+impl<const N: usize> PointN<N, i64> {
+    /// The origin, for `i64` coordinates (see [`PointN::zero`] for other types).
     pub const ZERO: Self = Self([0; N]);
+}
 
-    pub fn new(coords: [i64; N]) -> Self {
+impl<const N: usize, T: Coord> PointN<N, T> {
+    pub fn new(coords: [T; N]) -> Self {
         Self(coords)
     }
 
-    pub fn manhattan(self, o: Self) -> i64 {
-        (0..N).map(|i| (self.0[i] - o.0[i]).abs()).sum()
+    /// The origin.
+    pub fn zero() -> Self {
+        Self([T::zero(); N])
     }
 
-    pub fn chebyshev(self, o: Self) -> i64 {
+    pub fn manhattan(self, o: Self) -> T {
+        (0..N).fold(T::zero(), |acc, i| acc + Signed::abs(&(self.0[i] - o.0[i])))
+    }
+
+    pub fn chebyshev(self, o: Self) -> T {
         (0..N)
-            .map(|i| (self.0[i] - o.0[i]).abs())
+            .map(|i| Signed::abs(&(self.0[i] - o.0[i])))
             .max()
-            .unwrap_or(0)
+            .unwrap_or_else(T::zero)
     }
 
     /// Squared Euclidean distance (exact, no floats).
-    pub fn dist_sq(self, o: Self) -> i64 {
-        (0..N).map(|i| (self.0[i] - o.0[i]).pow(2)).sum()
+    pub fn dist_sq(self, o: Self) -> T {
+        (0..N).fold(T::zero(), |acc, i| {
+            let d = self.0[i] - o.0[i];
+            acc + d * d
+        })
+    }
+
+    /// Convert to another coordinate type. `None` if a value does not fit.
+    pub fn cast<U: Coord>(self) -> Option<PointN<N, U>> {
+        let mut out = [U::zero(); N];
+        for i in 0..N {
+            out[i] = NumCast::from(self.0[i])?;
+        }
+        Some(PointN(out))
     }
 
     /// The `2N` unit steps along the axes.
     pub fn axis_dirs() -> Vec<Self> {
         let mut out = Vec::with_capacity(2 * N);
         for i in 0..N {
-            for s in [-1, 1] {
-                let mut c = [0; N];
-                c[i] = s;
-                out.push(Self(c));
+            for s in [-T::one(), T::one()] {
+                let mut co = [T::zero(); N];
+                co[i] = s;
+                out.push(Self(co));
             }
         }
         out
@@ -141,13 +192,13 @@ impl<const N: usize> PointN<N> {
         let total = 3usize.pow(N as u32);
         let mut out = Vec::with_capacity(total - 1);
         for code in 0..total {
-            let (mut c, mut k) = ([0i64; N], code);
-            for slot in c.iter_mut() {
-                *slot = (k % 3) as i64 - 1;
+            let (mut co, mut k) = ([T::zero(); N], code);
+            for slot in co.iter_mut() {
+                *slot = c::<T>((k % 3) as i64) - T::one();
                 k /= 3;
             }
-            if c.iter().any(|&v| v != 0) {
-                out.push(Self(c));
+            if co.iter().any(|&v| v != T::zero()) {
+                out.push(Self(co));
             }
         }
         out
@@ -164,25 +215,25 @@ impl<const N: usize> PointN<N> {
     }
 }
 
-impl<const N: usize> Add for PointN<N> {
+impl<const N: usize, T: Coord> Add for PointN<N, T> {
     type Output = Self;
     fn add(mut self, o: Self) -> Self {
         for i in 0..N {
-            self.0[i] += o.0[i];
+            self.0[i] = self.0[i] + o.0[i];
         }
         self
     }
 }
-impl<const N: usize> Sub for PointN<N> {
+impl<const N: usize, T: Coord> Sub for PointN<N, T> {
     type Output = Self;
     fn sub(mut self, o: Self) -> Self {
         for i in 0..N {
-            self.0[i] -= o.0[i];
+            self.0[i] = self.0[i] - o.0[i];
         }
         self
     }
 }
-impl<const N: usize> Neg for PointN<N> {
+impl<const N: usize, T: Coord> Neg for PointN<N, T> {
     type Output = Self;
     fn neg(mut self) -> Self {
         for v in self.0.iter_mut() {
@@ -191,63 +242,63 @@ impl<const N: usize> Neg for PointN<N> {
         self
     }
 }
-impl<const N: usize> Mul<i64> for PointN<N> {
+impl<const N: usize, T: Coord> Mul<T> for PointN<N, T> {
     type Output = Self;
-    fn mul(mut self, k: i64) -> Self {
+    fn mul(mut self, k: T) -> Self {
         for v in self.0.iter_mut() {
-            *v *= k;
+            *v = *v * k;
         }
         self
     }
 }
-impl<const N: usize> AddAssign for PointN<N> {
+impl<const N: usize, T: Coord> AddAssign for PointN<N, T> {
     fn add_assign(&mut self, o: Self) {
         *self = *self + o;
     }
 }
-impl<const N: usize> SubAssign for PointN<N> {
+impl<const N: usize, T: Coord> SubAssign for PointN<N, T> {
     fn sub_assign(&mut self, o: Self) {
         *self = *self - o;
     }
 }
-impl<const N: usize> std::ops::Index<usize> for PointN<N> {
-    type Output = i64;
-    fn index(&self, i: usize) -> &i64 {
+impl<const N: usize, T> std::ops::Index<usize> for PointN<N, T> {
+    type Output = T;
+    fn index(&self, i: usize) -> &T {
         &self.0[i]
     }
 }
-impl<const N: usize> From<[i64; N]> for PointN<N> {
-    fn from(c: [i64; N]) -> Self {
-        Self(c)
+impl<const N: usize, T> From<[T; N]> for PointN<N, T> {
+    fn from(co: [T; N]) -> Self {
+        Self(co)
     }
 }
 
-impl PointN<2> {
-    pub fn x(self) -> i64 {
+impl<T: Copy> PointN<2, T> {
+    pub fn x(self) -> T {
         self.0[0]
     }
-    pub fn y(self) -> i64 {
+    pub fn y(self) -> T {
         self.0[1]
     }
 }
-impl PointN<3> {
-    pub fn x(self) -> i64 {
+impl<T: Copy> PointN<3, T> {
+    pub fn x(self) -> T {
         self.0[0]
     }
-    pub fn y(self) -> i64 {
+    pub fn y(self) -> T {
         self.0[1]
     }
-    pub fn z(self) -> i64 {
+    pub fn z(self) -> T {
         self.0[2]
     }
 }
-impl From<Point> for PointN<2> {
-    fn from(p: Point) -> Self {
+impl<T> From<Point<T>> for PointN<2, T> {
+    fn from(p: Point<T>) -> Self {
         Self([p.x, p.y])
     }
 }
-impl From<PointN<2>> for Point {
-    fn from(p: PointN<2>) -> Self {
+impl<T: Copy> From<PointN<2, T>> for Point<T> {
+    fn from(p: PointN<2, T>) -> Self {
         Point::new(p.0[0], p.0[1])
     }
 }
@@ -255,45 +306,55 @@ impl From<PointN<2>> for Point {
 /// 2x2 integer matrix, row-major: `[[a, b], [c, d]]` maps `(x, y)` to
 /// `(a*x + b*y, c*x + d*y)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Mat2(pub [[i64; 2]; 2]);
+pub struct Mat2<T = i64>(pub [[T; 2]; 2]);
 
-impl Mat2 {
+impl Mat2<i64> {
+    /// Identity for `i64` (see [`Mat2::identity`] for other types).
     pub const IDENTITY: Mat2 = Mat2([[1, 0], [0, 1]]);
+}
 
-    pub fn apply(self, p: Point) -> Point {
+impl<T: Coord> Mat2<T> {
+    pub fn identity() -> Self {
+        let (o, i) = (T::zero(), T::one());
+        Mat2([[i, o], [o, i]])
+    }
+
+    pub fn apply(self, p: Point<T>) -> Point<T> {
         let m = self.0;
         Point::new(m[0][0] * p.x + m[0][1] * p.y, m[1][0] * p.x + m[1][1] * p.y)
     }
 
     /// The 8 symmetries of the square: 4 rotations and 4 reflections.
-    pub fn symmetries() -> [Mat2; 8] {
+    pub fn symmetries() -> [Self; 8] {
+        let (o, i) = (T::zero(), T::one());
+        let n = -i;
         [
-            Mat2([[1, 0], [0, 1]]),
-            Mat2([[-1, 0], [0, 1]]),
-            Mat2([[1, 0], [0, -1]]),
-            Mat2([[-1, 0], [0, -1]]),
-            Mat2([[0, 1], [1, 0]]),
-            Mat2([[0, -1], [1, 0]]),
-            Mat2([[0, 1], [-1, 0]]),
-            Mat2([[0, -1], [-1, 0]]),
+            Mat2([[i, o], [o, i]]),
+            Mat2([[n, o], [o, i]]),
+            Mat2([[i, o], [o, n]]),
+            Mat2([[n, o], [o, n]]),
+            Mat2([[o, i], [i, o]]),
+            Mat2([[o, n], [i, o]]),
+            Mat2([[o, i], [n, o]]),
+            Mat2([[o, n], [n, o]]),
         ]
     }
 }
 
 /// A symmetry of the grid plus a shift: `p -> to[0] + M * (p - from[0])`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Isometry {
-    pub m: Mat2,
-    pub from: Point,
-    pub to: Point,
+pub struct Isometry<T = i64> {
+    pub m: Mat2<T>,
+    pub from: Point<T>,
+    pub to: Point<T>,
 }
 
-impl Isometry {
+impl<T: Coord> Isometry<T> {
     /// Find the rotation/reflection + shift that sends every `from[i]` to
     /// `to[i]`. Needs at least two non-identical points to pin the matrix
     /// down. If several matrices fit (collinear points), the first is
     /// returned. `None` if nothing fits (for example the spacing differs).
-    pub fn fit(from: &[Point], to: &[Point]) -> Option<Isometry> {
+    pub fn fit(from: &[Point<T>], to: &[Point<T>]) -> Option<Self> {
         assert_eq!(from.len(), to.len(), "from/to length mismatch");
         assert!(!from.is_empty(), "need at least one point");
         Mat2::symmetries().into_iter().find_map(|m| {
@@ -309,7 +370,7 @@ impl Isometry {
         })
     }
 
-    pub fn apply(&self, p: Point) -> Point {
+    pub fn apply(&self, p: Point<T>) -> Point<T> {
         self.to + self.m.apply(p - self.from)
     }
 }
@@ -355,7 +416,7 @@ mod tests {
 
     #[test]
     fn symmetries_are_distinct_and_preserve_length() {
-        let all = Mat2::symmetries();
+        let all = Mat2::<i64>::symmetries();
         for (i, a) in all.iter().enumerate() {
             for b in &all[i + 1..] {
                 assert_ne!(a, b);
@@ -383,5 +444,38 @@ mod tests {
         let from = [Point::new(0, 0), Point::new(1, 0)];
         let to = [Point::new(0, 0), Point::new(2, 0)];
         assert_eq!(Isometry::fit(&from, &to), None);
+    }
+
+    #[test]
+    fn other_coordinate_types() {
+        let a = Point::<i32>::new(1, 2);
+        let b = Point::<i32>::new(4, -3);
+        assert_eq!(a + b, Point::new(5, -1));
+        assert_eq!(a.manhattan(b), 8);
+        assert_eq!(a * 3, Point::new(3, 6));
+        assert_eq!(Point::<i8>::dirs4()[1], Point::new(1i8, 0));
+        assert_eq!(Point::<i16>::dirs8().len(), 8);
+        assert_eq!(a.cast::<i64>(), Some(Point::new(1i64, 2)));
+        assert_eq!(Point::<i64>::new(300, 0).cast::<i8>(), None);
+
+        let p = PointN::<3, i32>::new([1, 2, 3]);
+        let q = PointN::<3, i32>::new([4, -2, 0]);
+        assert_eq!(p + q, PointN::new([5, 0, 3]));
+        assert_eq!(p.manhattan(q), 10);
+        assert_eq!(p.chebyshev(q), 4);
+        assert_eq!(p.dist_sq(q), 34);
+        assert_eq!(PointN::<3, i8>::all_dirs().len(), 26);
+        assert_eq!(PointN::<3, i32>::zero(), PointN::default());
+        assert_eq!(p.cast::<i64>(), Some(Point3::new([1, 2, 3])));
+
+        let from = [Point::<i32>::new(0, 1), Point::new(2, 0), Point::new(0, 2)];
+        let to = [
+            Point::<i32>::new(11, 20),
+            Point::new(10, 22),
+            Point::new(12, 20),
+        ];
+        let iso = Isometry::fit(&from, &to).unwrap();
+        assert_eq!(iso.apply(Point::new(2, 2)), Point::new(12, 22));
+        assert_eq!(Mat2::<i32>::identity().apply(a), a);
     }
 }
