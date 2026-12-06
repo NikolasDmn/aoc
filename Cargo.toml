@@ -51,3 +51,11 @@ path = "./05/part1.rs"
 [[bin]]
 name = "5_2"
 path = "./05/part2.rs"
+
+[[bin]]
+name = "6_1"
+path = "./06/part1.rs"
+
+[[bin]]
+name = "6_2"
+path = "./06/part2.rs"
