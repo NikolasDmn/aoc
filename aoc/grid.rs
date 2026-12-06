@@ -75,6 +75,14 @@ impl<T> Grid<T> {
             .map(move |&d| p + d)
             .filter(move |&q| self.in_bounds(q))
     }
+    /// In-bounds diagonal neighbors of `p` only (the 4 that `neighbors8` has and
+    /// `neighbors4` does not).
+    pub fn corners(&self, p: Point) -> impl Iterator<Item = Point> + '_ {
+        [(1, -1), (1, 1), (-1, 1), (-1, -1)]
+            .into_iter()
+            .map(move |(dx, dy)| p + Point::new(dx, dy))
+            .filter(move |&q| self.in_bounds(q))
+    }
 
     /// All cells in row-major order.
     pub fn iter(&self) -> impl Iterator<Item = (Point, &T)> + '_ {
