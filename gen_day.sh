@@ -107,10 +107,12 @@ fi
 
 # 6. Code + Cargo bins
 read -r -d '' TEMPLATE <<'EOT' || true
+use aoc::prelude::*;
+
 type Answer = usize;
 const EXPECTED: Answer = 0;
 
-fn solve(input: &str) -> Answer {
+fn solve(_input: &str) -> Answer {
     0
 }
 

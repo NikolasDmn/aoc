@@ -1,6 +1,7 @@
 use crate::ds::UnionFind;
+use crate::{HashMap, HashSet};
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
+use std::collections::{BinaryHeap, VecDeque};
 use std::hash::Hash;
 
 /// Adjacency-list graph over any hashable node type (default `usize`).
@@ -15,7 +16,7 @@ pub struct Graph<N = usize> {
 impl<N> Default for Graph<N> {
     fn default() -> Self {
         Self {
-            adj: HashMap::new(),
+            adj: HashMap::default(),
         }
     }
 }
@@ -79,7 +80,7 @@ impl<N: Hash + Eq + Clone> Graph<N> {
 
     /// Steps from `start` to every reachable node (unweighted).
     pub fn bfs_distances(&self, start: &N) -> HashMap<N, usize> {
-        let mut dist = HashMap::new();
+        let mut dist = HashMap::default();
         dist.insert(start.clone(), 0);
         let mut queue = VecDeque::from([start.clone()]);
         while let Some(n) = queue.pop_front() {
@@ -96,8 +97,9 @@ impl<N: Hash + Eq + Clone> Graph<N> {
 
     /// Fewest-steps path from `start` to `goal`, both included.
     pub fn shortest_path(&self, start: &N, goal: &N) -> Option<Vec<N>> {
-        let mut parent: HashMap<N, N> = HashMap::new();
-        let mut seen = HashSet::from([start.clone()]);
+        let mut parent: HashMap<N, N> = HashMap::default();
+        let mut seen: HashSet<N> = HashSet::default();
+        seen.insert(start.clone());
         let mut queue = VecDeque::from([start.clone()]);
         while let Some(n) = queue.pop_front() {
             if &n == goal {
@@ -123,7 +125,7 @@ impl<N: Hash + Eq + Clone> Graph<N> {
     /// Connected components (follows edges in the stored direction).
     /// Order of components and of nodes within them is unspecified.
     pub fn components(&self) -> Vec<Vec<N>> {
-        let mut seen: HashSet<N> = HashSet::new();
+        let mut seen: HashSet<N> = HashSet::default();
         let mut out = Vec::new();
         for start in self.nodes() {
             if seen.contains(start) {
@@ -208,8 +210,8 @@ where
     FH: FnMut(&N) -> u64,
     FG: FnMut(&N) -> bool,
 {
-    let mut best: HashMap<N, u64> = HashMap::new();
-    let mut parent: HashMap<N, N> = HashMap::new();
+    let mut best: HashMap<N, u64> = HashMap::default();
+    let mut parent: HashMap<N, N> = HashMap::default();
     let mut heap = BinaryHeap::new();
     best.insert(start.clone(), 0);
     heap.push(Reverse((heuristic(&start), 0u64, start)));
@@ -249,7 +251,7 @@ pub struct WeightedGraph<N = usize> {
 impl<N> Default for WeightedGraph<N> {
     fn default() -> Self {
         Self {
-            adj: HashMap::new(),
+            adj: HashMap::default(),
         }
     }
 }
@@ -356,7 +358,7 @@ where
     F: FnMut(&N) -> I,
     I: IntoIterator<Item = (N, u64)>,
 {
-    let mut best: HashMap<N, u64> = HashMap::new();
+    let mut best: HashMap<N, u64> = HashMap::default();
     let mut heap = BinaryHeap::new();
     best.insert(start.clone(), 0);
     heap.push(Reverse((0u64, start)));
@@ -469,11 +471,13 @@ mod tests {
     #[test]
     fn dijkstra_weighted() {
         // a -1-> b -1-> c, and a -5-> c
-        let edges: HashMap<&str, Vec<(&str, u64)>> = HashMap::from([
+        let edges: HashMap<&str, Vec<(&str, u64)>> = [
             ("a", vec![("b", 1), ("c", 5)]),
             ("b", vec![("c", 1)]),
             ("c", vec![]),
-        ]);
+        ]
+        .into_iter()
+        .collect();
         let d = dijkstra("a", |n| edges[n].clone());
         assert_eq!(d["c"], 2);
         assert_eq!(d.len(), 3);

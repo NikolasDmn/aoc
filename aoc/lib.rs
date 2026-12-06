@@ -1,4 +1,4 @@
-//! A//! Advent of Code toolkit.
+//! Advent of Code toolkit.
 //!
 //! - [`runner`]: `solution!` macro, sample/real runner, flags, bench, `debug!`
 //! - [`graph`]:  `Graph`, `WeightedGraph`, BFS, A*, Dijkstra, MST, toposort
@@ -11,6 +11,11 @@
 //! - [`viz`]:    terminal frames and grid rendering (`--viz`)
 //! - [`memtrack`]: exact peak-heap measurement (counting allocator)
 //! - [`submit`]: answer submission (`--submit`)
+//! - [`prelude`]: `use aoc::prelude::*;` brings in the commonly used items
+//!
+//! `aoc::HashMap` / `aoc::HashSet` are Fx-hashed (much faster for small keys,
+//! and deterministic iteration order). Create them with `HashMap::default()`,
+//! since `HashMap::new()` only exists for the default std hasher.
 
 pub mod ds;
 pub mod geom;
@@ -26,3 +31,30 @@ pub mod viz;
 
 // Keep `aoc::run`, `aoc::Kind`, `aoc::solution!`, `aoc::debug!` etc. at the root.
 pub use runner::*;
+
+pub use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+pub type HashMap<K, V> = FxHashMap<K, V>;
+pub type HashSet<T> = FxHashSet<T>;
+
+pub use itertools;
+pub use rayon;
+
+/// `use aoc::prelude::*;` at the top of a day.
+pub mod prelude {
+    pub use crate::ds::UnionFind;
+    pub use crate::geom::{
+        DIRS4, DIRS8, DOWN, Isometry, LEFT, Mat2, Point, Point3, Point4, PointN, RIGHT, UP,
+    };
+    pub use crate::graph::{Graph, WeightedGraph, astar, dijkstra};
+    pub use crate::grid::Grid;
+    pub use crate::interval::{Interval, IntervalSet};
+    pub use crate::math::{
+        crt, factorize, gcd, gcd_all, is_prime, isqrt, lcm, lcm_all, mod_inv, mod_pow, mul_mod,
+        sieve,
+    };
+    pub use crate::parse::{ints, paragraphs};
+    pub use crate::{HashMap, HashSet};
+    pub use crate::{Kind, debug, scan, viz};
+    pub use itertools::Itertools;
+    pub use rayon::prelude::*;
+}

@@ -87,7 +87,7 @@ pub fn points(pts: impl IntoIterator<Item = Point>, on: char, off: char) -> Stri
         pts.iter().map(|p| p.y).min().unwrap(),
         pts.iter().map(|p| p.y).max().unwrap(),
     );
-    let set: std::collections::HashSet<Point> = pts.into_iter().collect();
+    let set: crate::HashSet<Point> = pts.into_iter().collect();
     let mut out = String::new();
     for y in min_y..=max_y {
         for x in min_x..=max_x {

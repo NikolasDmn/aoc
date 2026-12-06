@@ -12,6 +12,7 @@ itertools = "0.14.0"
 num-integer = "0.1.47"
 num-traits = "0.2.19"
 rayon = "1.11.0"
+rustc-hash = "2.1.4"
 
 [[bin]]
 name = "all"
