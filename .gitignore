@@ -1,3 +1,5 @@
 /target
 /*.exe
+.session*/input.txt
 .session
+*/input.txt
