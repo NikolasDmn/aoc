@@ -1,4 +1,4 @@
-use crate::{memtrack, submit, viz};
+use crate::{memtrack, submit, timing, viz};
 use std::fmt::Debug;
 use std::hint::black_box;
 use std::io::Write;
@@ -50,20 +50,42 @@ pub enum Kind {
 
 pub struct Plain;
 pub struct WithKind;
+pub struct PlainRes;
+pub struct WithKindRes;
 
+/// What `solution!` accepts. Any of these signatures works, the right one is
+/// picked automatically from the function you pass:
+///
+/// - `fn(&str) -> T`
+/// - `fn(&str, Kind) -> T`
+/// - `fn(&str) -> Result<T, E>` (so you can use `?`; `E` only needs `Display`)
+/// - `fn(&str, Kind) -> Result<T, E>`
 pub trait Solve<T, M> {
-    fn call(&self, input: &str, kind: Kind) -> T;
+    /// `Err` carries the message of an error returned by the solver.
+    fn call(&self, input: &str, kind: Kind) -> Result<T, String>;
 }
 
 impl<T, F: Fn(&str) -> T> Solve<T, Plain> for F {
-    fn call(&self, input: &str, _: Kind) -> T {
-        self(input)
+    fn call(&self, input: &str, _: Kind) -> Result<T, String> {
+        Ok(self(input))
     }
 }
 
 impl<T, F: Fn(&str, Kind) -> T> Solve<T, WithKind> for F {
-    fn call(&self, input: &str, kind: Kind) -> T {
-        self(input, kind)
+    fn call(&self, input: &str, kind: Kind) -> Result<T, String> {
+        Ok(self(input, kind))
+    }
+}
+
+impl<T, E: std::fmt::Display, F: Fn(&str) -> Result<T, E>> Solve<T, PlainRes> for F {
+    fn call(&self, input: &str, _: Kind) -> Result<T, String> {
+        self(input).map_err(|e| e.to_string())
+    }
+}
+
+impl<T, E: std::fmt::Display, F: Fn(&str, Kind) -> Result<T, E>> Solve<T, WithKindRes> for F {
+    fn call(&self, input: &str, kind: Kind) -> Result<T, String> {
+        self(input, kind).map_err(|e| e.to_string())
     }
 }
 
@@ -110,6 +132,7 @@ struct Opts {
     machine: bool,
     submit: bool,
     yes: bool,
+    time: bool,
     viz: bool,
     viz_delay: Option<u64>,
 }
@@ -125,6 +148,7 @@ fn parse_opts() -> Opts {
             "--machine" => o.machine = true,
             "--submit" => o.submit = true,
             "--yes" | "-y" => o.yes = true,
+            "--time" | "-t" => o.time = true,
             "--viz" => o.viz = true,
             a if a.starts_with("--viz-delay=") => {
                 o.viz_delay = a["--viz-delay=".len()..].parse().ok();
@@ -150,6 +174,7 @@ fn print_help() {
     println!("  -w, --warnings   Show framework warnings (missing sample, no clipboard tool)");
     println!("  --submit         After the real run, submit the answer (asks first)");
     println!("  -y, --yes        Skip the --submit confirmation");
+    println!("  -t, --time       Print aoc::time! timings (also on with --verbose)");
     println!("  --viz            Show aoc::viz frames (--viz-delay=MS sets the frame time)");
     println!(
         "  --machine        One tab-separated AOC_RESULT line, no pretty output (used by `all`)"
@@ -177,6 +202,7 @@ where
     let opts = parse_opts();
     let pretty = !opts.machine;
     viz::set_enabled(opts.viz && pretty);
+    timing::set_enabled((opts.time || opts.verbose) && pretty);
     if let Some(ms) = opts.viz_delay {
         viz::set_delay_ms(ms);
     }
@@ -210,7 +236,12 @@ where
                     emit("panic", "-", "-", 0, 0);
                     return;
                 }
-                Ok(ans) if ans != expected => {
+                Ok(Err(msg)) => {
+                    say!("{RED}❌ SAMPLE ERROR:{RESET} {msg}");
+                    emit("error", "-", "-", 0, 0);
+                    return;
+                }
+                Ok(Ok(ans)) if ans != expected => {
                     say!("{RED}❌ SAMPLE FAILED.{RESET}");
                     say!("   Expected: {GREEN}{expected:?}{RESET}");
                     say!("   Got:      {RED}{ans:?}{RESET}");
@@ -218,7 +249,7 @@ where
                     emit("fail", &format!("{ans:?}"), "-", 0, 0);
                     return;
                 }
-                Ok(ans) => {
+                Ok(Ok(ans)) => {
                     say!("{GREEN}✅ Sample Passed!{RESET}");
                     say!("   Time: {dur:.2?}");
                     status = "pass";
@@ -250,7 +281,12 @@ where
     let mem_used = memtrack::peak_since(mem_base);
 
     let ans = match res {
-        Ok(ans) => ans,
+        Ok(Ok(ans)) => ans,
+        Ok(Err(msg)) => {
+            say!("{RED}❌ ERROR:{RESET} {msg}");
+            emit(status, &sample_ans, "error", dur.as_nanos(), mem_used);
+            return;
+        }
         Err(_) => {
             say!("{RED}💥 REAL INPUT PANICKED{RESET} after {dur:.2?}");
             emit(status, &sample_ans, "panic", dur.as_nanos(), mem_used);
@@ -286,6 +322,7 @@ where
     let mut shown = dur;
     if opts.bench {
         say!("{BLUE}{LINE}{RESET}");
+        timing::set_enabled(false);
         shown = bench::<T, M, S>(&solve, input, pretty);
     }
 

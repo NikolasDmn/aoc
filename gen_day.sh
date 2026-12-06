@@ -6,7 +6,7 @@
 set -euo pipefail
 
 SESSION_FILE=".session"
-USER_AGENT="github.com/NikolasDmn/aoc by diamantonikolas@gmail.com"
+USER_AGENT="github.com/YOUR_USER/aoc by you@example.com"
 
 GREEN="\033[0;32m"
 BLUE="\033[0;34m"
@@ -112,8 +112,8 @@ use aoc::prelude::*;
 type Answer = usize;
 const EXPECTED: Answer = 0;
 
-fn solve(_input: &str) -> Answer {
-    0
+fn solve(_input: &str) -> Res<Answer> {
+    Ok(0)
 }
 
 aoc::solution!(EXPECTED, solve);

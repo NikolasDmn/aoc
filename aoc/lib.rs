@@ -11,6 +11,7 @@
 //! - [`viz`]:    terminal frames and grid rendering (`--viz`)
 //! - [`memtrack`]: exact peak-heap measurement (counting allocator)
 //! - [`submit`]: answer submission (`--submit`)
+//! - [`timing`]: `time!("label", expr)` section timer (`--time`)
 //! - [`prelude`]: `use aoc::prelude::*;` brings in the commonly used items
 //!
 //! `aoc::HashMap` / `aoc::HashSet` are Fx-hashed (much faster for small keys,
@@ -27,6 +28,7 @@ pub mod memtrack;
 pub mod parse;
 mod runner;
 pub mod submit;
+pub mod timing;
 pub mod viz;
 
 // Keep `aoc::run`, `aoc::Kind`, `aoc::solution!`, `aoc::debug!` etc. at the root.
@@ -38,6 +40,10 @@ pub type HashSet<T> = FxHashSet<T>;
 
 pub use itertools;
 pub use rayon;
+
+/// `Result` with a boxed error: lets a solver use `?` on parse errors, and
+/// `.ok_or("message")?` on `Option`s.
+pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// `use aoc::prelude::*;` at the top of a day.
 pub mod prelude {
@@ -53,8 +59,9 @@ pub mod prelude {
         sieve,
     };
     pub use crate::parse::{ints, paragraphs};
-    pub use crate::{HashMap, HashSet};
-    pub use crate::{Kind, debug, scan, viz};
+    pub use crate::{HashMap, HashSet, Res};
+    pub use crate::{Kind, debug, scan, time, viz};
     pub use itertools::Itertools;
     pub use rayon::prelude::*;
+    pub use std::collections::VecDeque;
 }

@@ -1,13 +1,9 @@
-use aoc;
-use aoc::Kind;
-use itertools::Itertools;
-use std::collections::{HashMap, HashSet, VecDeque};
-
+use aoc::prelude::*;
 const EXPECTED: (i64, i64) = (12, 22);
 
 aoc::solution!(EXPECTED, solve);
 
-fn solve(input: &str, kind: Kind) -> (i64, i64) {
+fn solve(input: &str, kind: Kind) -> Res<(i64, i64)> {
     let looking_for = match kind {
         Kind::Sample => 7,
         Kind::Real => 2026,
@@ -39,7 +35,7 @@ fn solve(input: &str, kind: Kind) -> (i64, i64) {
             (id, connected)
         })
         .fold(
-            HashMap::new(),
+            HashMap::default(),
             |mut acc: HashMap<usize, Vec<usize>>, (id, connected)| {
                 for id2 in &connected {
                     acc.entry(*id2).or_default().push(id);
@@ -53,16 +49,16 @@ fn solve(input: &str, kind: Kind) -> (i64, i64) {
         .filter(|(node, n)| n.len() == 2)
         .map(|(&n, _)| n)
         .collect();
-    let mut distances: HashMap<usize, [usize; 4]> = HashMap::new();
+    let mut distances: HashMap<usize, [usize; 4]> = HashMap::default();
     for (i, &corner) in corners.iter().enumerate() {
-        let mut visited = HashSet::new();
+        let mut visited = HashSet::default();
         let mut queue = VecDeque::new();
         distances.entry(corner).or_default()[i] = 0;
         queue.push_back(corner);
         while let Some(node) = queue.pop_front() {
             if visited.insert(node) {
                 if let Some(neighbors) = graph.get(&node) {
-                    let distance = distances.get(&node).unwrap()[i];
+                    let distance = distances.get(&node).ok_or("no distance")?[i];
                     for &neighbor in neighbors {
                         if !visited.contains(&neighbor) {
                             distances.entry(neighbor).or_default()[i] = distance + 1;
@@ -110,5 +106,5 @@ fn solve(input: &str, kind: Kind) -> (i64, i64) {
         .filter(|&m| apply(m, v2) == w2 && apply(m, v3) == w3)
         .next()
         .unwrap();
-    (t1.0 + apply(m, v2026).0, t1.1 + apply(m, v2026).1)
+    Ok((t1.0 + apply(m, v2026).0, t1.1 + apply(m, v2026).1))
 }
