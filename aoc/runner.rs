@@ -1,4 +1,4 @@
-use memory_stats::memory_stats;
+use crate::{memtrack, submit, viz};
 use std::fmt::Debug;
 use std::hint::black_box;
 use std::io::Write;
@@ -106,6 +106,12 @@ struct Opts {
     sample_only: bool,
     bench: bool,
     verbose: bool,
+    warnings: bool,
+    machine: bool,
+    submit: bool,
+    yes: bool,
+    viz: bool,
+    viz_delay: Option<u64>,
 }
 
 fn parse_opts() -> Opts {
@@ -115,10 +121,46 @@ fn parse_opts() -> Opts {
             "--sample" => o.sample_only = true,
             "--bench" => o.bench = true,
             "--verbose" | "-v" => o.verbose = true,
+            "--warnings" | "-w" => o.warnings = true,
+            "--machine" => o.machine = true,
+            "--submit" => o.submit = true,
+            "--yes" | "-y" => o.yes = true,
+            "--viz" => o.viz = true,
+            a if a.starts_with("--viz-delay=") => {
+                o.viz_delay = a["--viz-delay=".len()..].parse().ok();
+                o.viz = true;
+            }
+            "--help" | "-h" => {
+                print_help();
+                std::process::exit(0);
+            }
             other => eprintln!("{YELLOW}⚠️  unknown flag: {other}{RESET}"),
         }
     }
     o
+}
+
+fn print_help() {
+    println!("{BOLD}Usage:{RESET} cargo run --release --bin <name> -- [FLAGS]");
+    println!();
+    println!("{BOLD}Flags:{RESET}");
+    println!("  --sample         Run only the sample, then stop");
+    println!("  --bench          Benchmark the real input (up to 1000 runs / 3s)");
+    println!("  -v, --verbose    Keep aoc::debug! output on for the real input");
+    println!("  -w, --warnings   Show framework warnings (missing sample, no clipboard tool)");
+    println!("  --submit         After the real run, submit the answer (asks first)");
+    println!("  -y, --yes        Skip the --submit confirmation");
+    println!("  --viz            Show aoc::viz frames (--viz-delay=MS sets the frame time)");
+    println!(
+        "  --machine        One tab-separated AOC_RESULT line, no pretty output (used by `all`)"
+    );
+    println!("  -h, --help       Show this help");
+    println!();
+    println!("{BOLD}Notes:{RESET}");
+    println!("  sample.txt is read at runtime next to the source file (missing = warning).");
+    println!("  input.txt is embedded at compile time.");
+    println!("  A solver may take (input) or (input, aoc::Kind) to tell sample from real.");
+    println!("  The final answer is copied to the clipboard (wl-copy, xclip or pbcopy).");
 }
 
 fn timed<R>(f: impl FnOnce() -> R) -> (std::thread::Result<R>, Duration) {
@@ -133,82 +175,131 @@ where
     S: Solve<T, M>,
 {
     let opts = parse_opts();
+    let pretty = !opts.machine;
+    viz::set_enabled(opts.viz && pretty);
+    if let Some(ms) = opts.viz_delay {
+        viz::set_delay_ms(ms);
+    }
+    macro_rules! say {
+        ($($arg:tt)*) => { if pretty { println!($($arg)*); } };
+    }
+    // Machine mode: one line the `all` runner parses. Fields:
+    // sample status (pass|fail|panic|missing|skipped), sample answer,
+    // real answer, time in ns (median when --bench), memory delta in bytes.
+    let emit = |status: &str, sample_ans: &str, ans: &str, ns: u128, mem: usize| {
+        if !pretty {
+            println!("AOC_RESULT\t{status}\t{sample_ans}\t{ans}\t{ns}\t{mem}");
+        }
+    };
 
-    println!("{BOLD}🎄 ADVENT OF CODE 🎄{RESET}");
-    println!("{BLUE}{LINE}{RESET}");
+    say!("{BOLD}🎄 ADVENT OF CODE 🎄{RESET}");
+    say!("{BLUE}{LINE}{RESET}");
 
-    // 1. Sample run (debug output on)
+    // 1. Sample run (debug output on, except in machine mode)
+    let mut status = "missing";
+    let mut sample_ans = String::from("-");
     match sample {
         Ok(sample) => {
-            VERBOSE.store(true, Ordering::Relaxed);
+            VERBOSE.store(pretty, Ordering::Relaxed);
             let (res, dur) = timed(|| solve.call(&sample, Kind::Sample));
-            VERBOSE.store(opts.verbose, Ordering::Relaxed);
+            VERBOSE.store(opts.verbose && pretty, Ordering::Relaxed);
 
             match res {
                 Err(_) => {
-                    println!("{RED}💥 SAMPLE PANICKED{RESET} after {dur:.2?}");
+                    say!("{RED}💥 SAMPLE PANICKED{RESET} after {dur:.2?}");
+                    emit("panic", "-", "-", 0, 0);
                     return;
                 }
                 Ok(ans) if ans != expected => {
-                    println!("{RED}❌ SAMPLE FAILED.{RESET}");
-                    println!("   Expected: {GREEN}{expected:?}{RESET}");
-                    println!("   Got:      {RED}{ans:?}{RESET}");
-                    println!("{BLUE}{LINE}{RESET}");
+                    say!("{RED}❌ SAMPLE FAILED.{RESET}");
+                    say!("   Expected: {GREEN}{expected:?}{RESET}");
+                    say!("   Got:      {RED}{ans:?}{RESET}");
+                    say!("{BLUE}{LINE}{RESET}");
+                    emit("fail", &format!("{ans:?}"), "-", 0, 0);
                     return;
                 }
-                Ok(_) => {
-                    println!("{GREEN}✅ Sample Passed!{RESET}");
-                    println!("   Time: {dur:.2?}");
+                Ok(ans) => {
+                    say!("{GREEN}✅ Sample Passed!{RESET}");
+                    say!("   Time: {dur:.2?}");
+                    status = "pass";
+                    sample_ans = format!("{ans:?}");
                 }
             }
         }
         Err(tried) => {
-            println!("{YELLOW}⚠️  No sample file found ({tried}). Skipping sample check.{RESET}");
+            if opts.warnings && pretty {
+                println!(
+                    "{YELLOW}⚠️  No sample file found ({tried}). Skipping sample check.{RESET}"
+                );
+            }
         }
     }
-    println!("{BLUE}{LINE}{RESET}");
+    say!("{BLUE}{LINE}{RESET}");
 
     if opts.sample_only {
+        emit(status, &sample_ans, "-", 0, 0);
         return;
     }
 
     // 2. Real input
-    println!("{BOLD}🚀 Running Real Input...{RESET}");
-    let mem_before = memory_stats().map(|s| s.physical_mem).unwrap_or(0);
+    say!("{BOLD}🚀 Running Real Input...{RESET}");
+    let mem_base = memtrack::start();
 
     let (res, dur) = timed(|| black_box(solve.call(black_box(input), Kind::Real)));
 
-    let mem_after = memory_stats().map(|s| s.physical_mem).unwrap_or(0);
-    let mem_used = mem_after.saturating_sub(mem_before);
+    let mem_used = memtrack::peak_since(mem_base);
 
     let ans = match res {
         Ok(ans) => ans,
         Err(_) => {
-            println!("{RED}💥 REAL INPUT PANICKED{RESET} after {dur:.2?}");
+            say!("{RED}💥 REAL INPUT PANICKED{RESET} after {dur:.2?}");
+            emit(status, &sample_ans, "panic", dur.as_nanos(), mem_used);
             return;
         }
     };
 
-    println!("{BLUE}{LINE}{RESET}");
-    println!("{GREEN}🎉 FINAL ANSWER: {BOLD}{RESET}");
-    println!("   {BOLD} > {ans:?} < {RESET}");
-    println!("{BLUE}{LINE}{RESET}");
-    println!("   Time: {ITALIC}{dur:.2?}{RESET}");
-    println!("   Mem:  {ITALIC}{}{RESET}", format_mem(mem_used));
+    say!("{BLUE}{LINE}{RESET}");
+    say!("{GREEN}🎉 FINAL ANSWER: {BOLD}{RESET}");
+    say!("   {BOLD} > {ans:?} < {RESET}");
+    say!("{BLUE}{LINE}{RESET}");
+    say!("   Time: {ITALIC}{dur:.2?}{RESET}");
+    say!(
+        "   Mem:  {ITALIC}{}{RESET} (peak heap)",
+        format_mem(mem_used)
+    );
 
-    match copy_to_clipboard(&format!("{ans:?}")) {
-        Some(tool) => println!("   📋 Copied to clipboard ({tool})"),
-        None => println!("   {YELLOW}📋 No clipboard tool found (wl-copy / xclip / pbcopy){RESET}"),
+    if pretty {
+        match copy_to_clipboard(&format!("{ans:?}")) {
+            Some(tool) => println!("   📋 Copied to clipboard ({tool})"),
+            None if opts.warnings => {
+                println!("   {YELLOW}📋 No clipboard tool found (wl-copy / xclip / pbcopy){RESET}")
+            }
+            None => {}
+        }
+    }
+
+    if pretty && opts.submit {
+        submit::submit(&format!("{ans:?}"), opts.yes);
     }
 
     // 3. Benchmark
+    let mut shown = dur;
     if opts.bench {
-        println!("{BLUE}{LINE}{RESET}");
-        bench::<T, M, S>(&solve, input);
+        say!("{BLUE}{LINE}{RESET}");
+        shown = bench::<T, M, S>(&solve, input, pretty);
     }
+
+    emit(
+        status,
+        &sample_ans,
+        &format!("{ans:?}"),
+        shown.as_nanos(),
+        mem_used,
+    );
 }
 
-fn bench<T, M, S: Solve<T, M>>(solve: &S, input: &str) {
+/// Returns the median time.
+fn bench<T, M, S: Solve<T, M>>(solve: &S, input: &str, pretty: bool) -> Duration {
     const MAX_RUNS: usize = 1000;
     const BUDGET: Duration = Duration::from_secs(3);
 
@@ -222,10 +313,13 @@ fn bench<T, M, S: Solve<T, M>>(solve: &S, input: &str) {
     times.sort();
     let n = times.len();
     let total: Duration = times.iter().sum();
-    println!("{BOLD}⏱  Benchmark ({n} runs){RESET}");
-    println!("   min:    {:.2?}", times[0]);
-    println!("   median: {:.2?}", times[n / 2]);
-    println!("   mean:   {:.2?}", total / n as u32);
+    if pretty {
+        println!("{BOLD}⏱  Benchmark ({n} runs){RESET}");
+        println!("   min:    {:.2?}", times[0]);
+        println!("   median: {:.2?}", times[n / 2]);
+        println!("   mean:   {:.2?}", total / n as u32);
+    }
+    times[n / 2]
 }
 
 fn copy_to_clipboard(text: &str) -> Option<&'static str> {

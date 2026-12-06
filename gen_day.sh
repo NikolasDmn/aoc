@@ -1,9 +1,13 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Scaffold an Advent of Code day: input, sample, part1.rs/part2.rs, Cargo bins.
+#
+# Setup: put your session cookie in a file named .session next to this script.
+# Edit USER_AGENT below: AoC asks automated clients to identify themselves.
+set -euo pipefail
 
-# Setup: Put your session cookie in a file named .session in the same folder
 SESSION_FILE=".session"
+USER_AGENT="github.com/NikolasDmn/aoc by diamantonikolas@gmail.com"
 
-# Colors
 GREEN="\033[0;32m"
 BLUE="\033[0;34m"
 RED="\033[0;31m"
@@ -11,121 +15,127 @@ YELLOW="\033[0;33m"
 BOLD="\033[1m"
 RESET="\033[0m"
 
-# 1. Argument Parsing
-if [ -z "$1" ]; then
-    echo -e "${RED}Usage: $0 <day_number>${RESET}"
-    echo "Example: $0 6"
-    exit 1
+# 1. Arguments
+if [ $# -ne 1 ] || ! [[ "$1" =~ ^[0-9]+$ ]] || ((10#$1 < 1 || 10#$1 > 25)); then
+  echo -e "${RED}Usage: $0 <day 1-25>${RESET}"
+  echo "Example: $0 6"
+  exit 1
 fi
-
-# Normalize Day (6 -> 06) and Integer Day (06 -> 6)
-DAY_PAD=$(printf "%02d" "$1")
-DAY_INT=$((10#$DAY_PAD)) # Strip leading zero for URL
+DAY_INT=$((10#$1))
+DAY_PAD=$(printf "%02d" "$DAY_INT")
 DIR="./$DAY_PAD"
 
-# 2. Get Year from Git Branch (Fall back to system date)
-BRANCH_NAME=$(git branch --show-current 2>/dev/null)
-# Extract 4 consecutive digits that start with 20
-YEAR=$(echo "$BRANCH_NAME" | grep -oE '20[0-9]{2}' | head -n 1)
-
+# 2. Year from git branch name, else system year
+BRANCH_NAME=$(git branch --show-current 2>/dev/null || true)
+YEAR=$(grep -oE '20[0-9]{2}' <<<"$BRANCH_NAME" | head -n 1 || true)
 if [ -z "$YEAR" ]; then
-    YEAR=$(date +%Y)
-    echo -e "${YELLOW}⚠️  No year found in branch name '$BRANCH_NAME'. Defaulting to system year: $YEAR${RESET}"
+  YEAR=$(date +%Y)
+  echo -e "${YELLOW}⚠️  No year in branch name '$BRANCH_NAME'. Using system year: $YEAR${RESET}"
 else
-    echo -e "${BLUE}📅 Detected Year from Git: ${BOLD}$YEAR${RESET}"
+  echo -e "${BLUE}📅 Year from git branch: ${BOLD}$YEAR${RESET}"
 fi
 
-echo -e "${BLUE}${BOLD}🎄 Scaffolding Day $DAY_PAD...${RESET}"
+# 3. Session cookie (optional)
+COOKIE=""
+if [ -f "$SESSION_FILE" ]; then
+  COOKIE=$(tr -d '\n\r ' <"$SESSION_FILE")
+  [[ "$COOKIE" == session=* ]] || COOKIE="session=$COOKIE"
+fi
+
+# fetch <url> [curl args...]: GET with our User-Agent and, if present, the cookie
+fetch() {
+  local url=$1
+  shift
+  if [ -n "$COOKIE" ]; then
+    curl -sS -A "$USER_AGENT" --cookie "$COOKIE" "$@" "$url"
+  else
+    curl -sS -A "$USER_AGENT" "$@" "$url"
+  fi
+}
+
+ensure_ignored() {
+  grep -qxF "$1" .gitignore 2>/dev/null || echo "$1" >>.gitignore
+}
+ensure_ignored ".session"
+ensure_ignored "*/input.txt"
+
+echo -e "${BLUE}${BOLD}🎄 Scaffolding Day $DAY_PAD ($YEAR)...${RESET}"
 mkdir -p "$DIR"
 
-# 3. Download Real Input (Requires Session)
-if [ -f "$DIR/input.txt" ]; then
-    echo -e "${GREEN}✓ Input already exists.${RESET}"
+# 4. Real input (needs the session cookie)
+if [ -s "$DIR/input.txt" ]; then
+  echo -e "${GREEN}✓ Input already exists.${RESET}"
+elif [ -z "$COOKIE" ]; then
+  echo -e "${RED}⚠️  No $SESSION_FILE found. Created empty input.txt.${RESET}"
+  touch "$DIR/input.txt"
 else
-    if [ -f "$SESSION_FILE" ]; then
-        echo -e "${BLUE}⬇️  Downloading input...${RESET}"
-        COOKIE=$(cat "$SESSION_FILE" | tr -d '\n')
-        # Check if cookie starts with "session=", if not, add it
-        if [[ "$COOKIE" != session=* ]]; then COOKIE="session=$COOKIE"; fi
-        
-        HTTP_STATUS=$(curl -s -w "%{http_code}" -o "$DIR/input.txt" --cookie "$COOKIE" "https://adventofcode.com/$YEAR/day/$DAY_INT/input")
-        
-        if [ "$HTTP_STATUS" -ne 200 ]; then
-            echo -e "${RED}💀 Download failed (HTTP $HTTP_STATUS). Check your cookie.${RESET}"
-            rm "$DIR/input.txt" 
-        else
-            echo -e "${GREEN}✓ Input downloaded.${RESET}"
-        fi
-    else
-        echo -e "${RED}⚠️  No .session file found. Created empty input.txt.${RESET}"
-        touch "$DIR/input.txt"
-    fi
+  echo -e "${BLUE}⬇️  Downloading input...${RESET}"
+  STATUS=$(fetch "https://adventofcode.com/$YEAR/day/$DAY_INT/input" \
+    -o "$DIR/input.txt" -w '%{http_code}' || true)
+  case "$STATUS" in
+  200) echo -e "${GREEN}✓ Input downloaded.${RESET}" ;;
+  404) echo -e "${RED}💀 HTTP 404: puzzle not unlocked yet, or wrong year ($YEAR).${RESET}" ;;
+  400 | 401 | 403) echo -e "${RED}💀 HTTP $STATUS: check your session cookie.${RESET}" ;;
+  *) echo -e "${RED}💀 Download failed (HTTP ${STATUS:-none}).${RESET}" ;;
+  esac
+  # Keep an empty file so include_str! still compiles; a later run retries.
+  [ "$STATUS" = "200" ] || : >"$DIR/input.txt"
 fi
 
-# 4. Scrape Sample Input (No Session Needed)
-# We fetch the problem page and look for the first <pre><code> block
-if [ -f "$DIR/sample.txt" ] && [ -s "$DIR/sample.txt" ]; then
-    echo -e "${GREEN}✓ Sample already exists.${RESET}"
+# 5. Sample: first <pre><code> block of the puzzle page (cookie sent so the
+#    page includes part 2 once you have unlocked it)
+if [ -s "$DIR/sample.txt" ]; then
+  echo -e "${GREEN}✓ Sample already exists.${RESET}"
 else
-    echo -e "${BLUE}🕵️  Scraping sample from problem description...${RESET}"
-    PAGE_HTML=$(curl -s "https://adventofcode.com/$YEAR/day/$DAY_INT")
-    
-    # Use Python to extract the first code block safely and unescape HTML entities
-    SAMPLE_CONTENT=$(echo "$PAGE_HTML" | python3 -c "
-import sys, re, html
-content = sys.stdin.read()
-# Find content between <pre><code> and </code></pre>
-match = re.search(r'<pre><code>(.*?)</code></pre>', content, re.DOTALL)
-if match:
-    text = match.group(1)
-    print(html.unescape(text).strip())
-else:
+  echo -e "${BLUE}🕵️  Scraping sample from the problem page...${RESET}"
+  if PAGE_HTML=$(fetch "https://adventofcode.com/$YEAR/day/$DAY_INT") &&
+    SAMPLE=$(python3 -c '
+import html, re, sys
+m = re.search(r"<pre><code>(.*?)</code></pre>", sys.stdin.read(), re.DOTALL)
+if not m:
     sys.exit(1)
-")
-    
-    if [ $? -eq 0 ] && [ ! -z "$SAMPLE_CONTENT" ]; then
-        echo "$SAMPLE_CONTENT" > "$DIR/sample.txt"
-        echo -e "${GREEN}✓ Sample scraped successfully.${RESET}"
-    else
-        echo -e "${YELLOW}⚠️  Could not auto-detect sample. Created empty file.${RESET}"
-        touch "$DIR/sample.txt"
-    fi
+print(html.unescape(m.group(1)).strip())
+' <<<"$PAGE_HTML") && [ -n "$SAMPLE" ]; then
+    printf '%s\n' "$SAMPLE" >"$DIR/sample.txt"
+    echo -e "${GREEN}✓ Sample scraped (first lines below, check it is the right block):${RESET}"
+    head -n 3 "$DIR/sample.txt" | sed 's/^/    /'
+  else
+    echo -e "${YELLOW}⚠️  Could not auto-detect sample. Created empty file.${RESET}"
+    : >"$DIR/sample.txt"
+  fi
 fi
 
-# 5. Generate Code & Update Cargo
-TEMPLATE='use aoc; 
-use itertools::Itertools;
+# 6. Code + Cargo bins
+read -r -d '' TEMPLATE <<'EOT' || true
+type Answer = usize;
+const EXPECTED: Answer = 0;
 
-const EXPECTED: usize = 0;
+fn solve(input: &str) -> Answer {
+    0
+}
 
 aoc::solution!(EXPECTED, solve);
-
-fn solve(input: &str) -> usize {
-    0
-}'
+EOT
 
 for PART in 1 2; do
-    FILE="$DIR/part$PART.rs"
-    BIN_NAME="${DAY_INT}_${PART}"
+  FILE="$DIR/part$PART.rs"
+  BIN_NAME="${DAY_INT}_${PART}"
 
-    if [ -f "$FILE" ]; then
-        echo -e "${GREEN}✓ $FILE already exists. Skipping.${RESET}"
-    else
-        echo "$TEMPLATE" > "$FILE"
-        echo -e "${GREEN}✓ Created $FILE${RESET}"
-    fi
+  if [ -f "$FILE" ]; then
+    echo -e "${GREEN}✓ $FILE already exists. Skipping.${RESET}"
+  else
+    printf '%s\n' "$TEMPLATE" >"$FILE"
+    echo -e "${GREEN}✓ Created $FILE${RESET}"
+  fi
 
-    if grep -q "name = \"$BIN_NAME\"" Cargo.toml; then
-        echo -e "${GREEN}✓ Binary $BIN_NAME already in Cargo.toml${RESET}"
-    else
-        cat <<EOT >> Cargo.toml
-
-[[bin]]
-name = "$BIN_NAME"
-path = "$DIR/part$PART.rs"
-EOT
-        echo -e "${BLUE}💀 Injected binary $BIN_NAME into Cargo.toml${RESET}"
-    fi
+  if grep -q "name = \"$BIN_NAME\"" Cargo.toml; then
+    echo -e "${GREEN}✓ Binary $BIN_NAME already in Cargo.toml${RESET}"
+  else
+    printf '\n[[bin]]\nname = "%s"\npath = "%s/part%s.rs"\n' \
+      "$BIN_NAME" "$DAY_PAD" "$PART" >>Cargo.toml
+    echo -e "${BLUE}➕ Added binary $BIN_NAME to Cargo.toml${RESET}"
+  fi
 done
 
-echo -e "${BOLD}${GREEN}🚀 Ready. Run: cargo run --bin ${DAY_PAD}_1${RESET}"
+echo -e "${BOLD}${GREEN}🚀 Ready. Run: cargo r ${DAY_INT}_1 -- --sample${RESET}"
+

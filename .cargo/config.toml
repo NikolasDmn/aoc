@@ -1,0 +1,7 @@
+[alias]
+r = "run --release --bin"
+last = "run --release --bin all -- last"
+
+[build]
+rustflags = ["-A", "warnings"]
+
