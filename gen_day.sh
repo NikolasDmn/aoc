@@ -140,4 +140,5 @@ for PART in 1 2; do
 done
 
 echo -e "${BOLD}${GREEN}🚀 Ready. Run: cargo r ${DAY_INT}_1 -- --sample${RESET}"
+echo -e "${BLUE}   Live reload: cargo r ${DAY_INT}_1 -- --watch   |   all samples: cargo test${RESET}"
 

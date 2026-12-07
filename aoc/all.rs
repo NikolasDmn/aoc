@@ -6,6 +6,9 @@
 //!   cargo r all -- last [FLAGS] run only the most recently edited part, with
 //!                               full output; FLAGS go to that binary
 //!                               (alias: `cargo last --submit`)
+//!   cargo last --watch          rerun the last edited part on every save
+//!
+//! Sample checks also run under `cargo test` (one `aoc_sample` test per part).
 //!
 //! Needs `[[bin]] name = "all"` in Cargo.toml. It finds the `N_P` binaries
 //! by reading the `name = "N_P"` lines of Cargo.toml.
@@ -201,6 +204,7 @@ fn run_one(name: &str, bench: bool) -> Row {
         "pass" => (format!("ok {sample_ans}"), GREEN),
         "fail" => (format!("FAIL got {sample_ans}"), RED),
         "panic" => ("sample panicked".into(), RED),
+        "error" => ("sample error".into(), RED),
         _ => ("no sample".into(), YELLOW),
     };
     if ans == "panic" {

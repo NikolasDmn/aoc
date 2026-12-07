@@ -1,9 +1,14 @@
 //! Advent of Code toolkit.
 //!
-//! - [`runner`]: `solution!` macro, sample/real runner, flags, bench, `debug!`
+//! - [`runner`]: `solution!` macro, sample/real runner, flags, bench,
+//!   `--watch`, `debug!`; `solution!` also adds a sample test per part, so
+//!   `cargo test` checks every day's sample against `EXPECTED`
 //! - [`graph`]:  `Graph`, `WeightedGraph`, BFS, A*, Dijkstra, MST, toposort
-//! - [`grid`]:   `Grid<T>` with `Point` indexing and neighbor iterators
-//! - [`geom`]:   `Point`, `PointN<N>`, directions, symmetry matrices, `Isometry`
+//! - [`grid`]:   `Grid<T>` with `Point` indexing, neighbor iterators, rays,
+//!   `parse_with`, transpose/rotate, `regions`, `flood_fill`, `Display`
+//! - [`geom`]:   `Point`, `PointN<N>`, directions (`Dir`, `DIRS4`), symmetry
+//!   matrices, `Isometry`
+//! - [`cycle`]:  `find_cycle` (Brent) and `nth_iter` for huge step counts
 //! - [`parse`]:  `ints`, `paragraphs`, `scan!`
 //! - [`math`]:   gcd/lcm, CRT, modular arithmetic, primes
 //! - [`interval`]: `Interval`, `IntervalSet`
@@ -18,6 +23,7 @@
 //! and deterministic iteration order). Create them with `HashMap::default()`,
 //! since `HashMap::new()` only exists for the default std hasher.
 
+pub mod cycle;
 pub mod ds;
 pub mod geom;
 pub mod graph;
@@ -47,9 +53,11 @@ pub type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// `use aoc::prelude::*;` at the top of a day.
 pub mod prelude {
+    pub use crate::cycle::{find_cycle, nth_iter};
     pub use crate::ds::UnionFind;
     pub use crate::geom::{
-        Coord, DIRS4, DIRS8, DOWN, Isometry, LEFT, Mat2, Point, Point3, Point4, PointN, RIGHT, UP,
+        Coord, DIRS4, DIRS8, DOWN, Dir, Isometry, LEFT, Mat2, Point, Point3, Point4, PointN, RIGHT,
+        UP,
     };
     pub use crate::graph::{Graph, WeightedGraph, astar, dijkstra};
     pub use crate::grid::Grid;

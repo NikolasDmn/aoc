@@ -112,6 +112,104 @@ impl<T> From<Point<T>> for (T, T) {
 }
 
 // ---------------------------------------------------------------------------
+// Compass directions
+// ---------------------------------------------------------------------------
+
+/// One of the four grid directions, clockwise from north (same order as
+/// [`DIRS4`], so `Dir::ALL[i]` matches `DIRS4[i]`). North is up (-y).
+///
+/// Parse one with [`Dir::from_char`] (or `Dir::try_from(c)`): `^ > v <` and
+/// `U R D L` are understood.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Dir {
+    /// Up, `(0, -1)`.
+    N,
+    /// Right, `(1, 0)`.
+    E,
+    /// Down, `(0, 1)`.
+    S,
+    /// Left, `(-1, 0)`.
+    W,
+}
+
+impl Dir {
+    /// All four, clockwise from north.
+    pub const ALL: [Dir; 4] = [Dir::N, Dir::E, Dir::S, Dir::W];
+
+    /// Position in [`Dir::ALL`] / [`DIRS4`] (N = 0, E = 1, S = 2, W = 3).
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// 90° clockwise.
+    pub const fn turn_right(self) -> Self {
+        Self::ALL[(self as usize + 1) % 4]
+    }
+
+    /// 90° counter-clockwise.
+    pub const fn turn_left(self) -> Self {
+        Self::ALL[(self as usize + 3) % 4]
+    }
+
+    /// 180°.
+    pub const fn opposite(self) -> Self {
+        Self::ALL[(self as usize + 2) % 4]
+    }
+
+    /// Unit step as an `i64` [`Point`]. For other coordinate types use
+    /// `Point::<i32>::from(dir)`.
+    pub const fn delta(self) -> Point {
+        DIRS4[self as usize]
+    }
+
+    /// `^ > v <` or `U R D L`; `None` for anything else.
+    pub const fn from_char(c: char) -> Option<Self> {
+        match c {
+            '^' | 'U' => Some(Dir::N),
+            '>' | 'R' => Some(Dir::E),
+            'v' | 'D' => Some(Dir::S),
+            '<' | 'L' => Some(Dir::W),
+            _ => None,
+        }
+    }
+
+    /// The arrow for this direction: `^ > v <`.
+    pub const fn to_char(self) -> char {
+        ['^', '>', 'v', '<'][self as usize]
+    }
+}
+
+impl TryFrom<char> for Dir {
+    type Error = String;
+    /// Same as [`Dir::from_char`], with an error message for `?`.
+    fn try_from(c: char) -> Result<Self, String> {
+        Dir::from_char(c).ok_or_else(|| format!("not a direction: {c:?}"))
+    }
+}
+
+impl<T: Coord> From<Dir> for Point<T> {
+    fn from(d: Dir) -> Self {
+        let p = d.delta();
+        Point::new(c(p.x), c(p.y))
+    }
+}
+
+/// `p + dir` steps one cell in that direction.
+impl<T: Coord> Add<Dir> for Point<T> {
+    type Output = Self;
+    fn add(self, d: Dir) -> Self {
+        self + Point::from(d)
+    }
+}
+
+/// `p += dir` steps one cell in that direction.
+impl<T: Coord> AddAssign<Dir> for Point<T> {
+    fn add_assign(&mut self, d: Dir) {
+        *self = *self + d;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // N-dimensional points (dimension fixed at compile time)
 // ---------------------------------------------------------------------------
 
@@ -388,6 +486,29 @@ mod tests {
         assert_eq!(-a, Point::new(-1, -2));
         assert_eq!(a * 3, Point::new(3, 6));
         assert_eq!(a.manhattan(b), 8);
+    }
+
+    #[test]
+    fn dir_turns_and_parsing() {
+        for (i, d) in Dir::ALL.into_iter().enumerate() {
+            assert_eq!(Point::from(d), DIRS4[i]);
+            assert_eq!(d.index(), i);
+            assert_eq!(d.turn_right().turn_left(), d);
+            assert_eq!(d.turn_right().turn_right(), d.opposite());
+            assert_eq!(d.opposite().opposite(), d);
+            assert_eq!(Dir::from_char(d.to_char()), Some(d));
+        }
+        assert_eq!(Dir::N.turn_right(), Dir::E);
+        assert_eq!(Dir::N.turn_left(), Dir::W);
+        let parsed: Vec<Dir> = "^>v<URDL".chars().map(|c| Dir::try_from(c).unwrap()).collect();
+        assert_eq!(&parsed[..4], &Dir::ALL);
+        assert_eq!(&parsed[4..], &Dir::ALL);
+        assert!(Dir::try_from('x').is_err());
+        assert_eq!(Point::new(2, 2) + Dir::W, Point::new(1, 2));
+        let mut p = Point::<i32>::new(0, 0);
+        p += Dir::S;
+        assert_eq!(p, Point::new(0, 1));
+        assert_eq!(Point::<i8>::from(Dir::N), Point::new(0, -1));
     }
 
     #[test]

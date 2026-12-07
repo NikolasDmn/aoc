@@ -5,8 +5,8 @@ const EXPECTED: usize = 5;
 aoc::solution!(EXPECTED, solve);
 
 fn solve(input: &str) -> Res<usize> {
-    let g = Grid::parse(input);
-    let has = |p: Point| g.get(p) == Some(&'#');
+    let g = Grid::parse_bytes(input);
+    let has = |p: Point| g.get(p) == Some(&b'#');
 
     let points: Vec<Point> = g.points().filter(|&p| has(p)).collect();
 
