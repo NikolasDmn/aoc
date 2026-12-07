@@ -500,7 +500,10 @@ mod tests {
         }
         assert_eq!(Dir::N.turn_right(), Dir::E);
         assert_eq!(Dir::N.turn_left(), Dir::W);
-        let parsed: Vec<Dir> = "^>v<URDL".chars().map(|c| Dir::try_from(c).unwrap()).collect();
+        let parsed: Vec<Dir> = "^>v<URDL"
+            .chars()
+            .map(|c| Dir::try_from(c).unwrap())
+            .collect();
         assert_eq!(&parsed[..4], &Dir::ALL);
         assert_eq!(&parsed[4..], &Dir::ALL);
         assert!(Dir::try_from('x').is_err());
