@@ -75,3 +75,11 @@ path = "07/part1.rs"
 [[bin]]
 name = "7_2"
 path = "07/part2.rs"
+
+[[bin]]
+name = "8_1"
+path = "08/part1.rs"
+
+[[bin]]
+name = "8_2"
+path = "08/part2.rs"
