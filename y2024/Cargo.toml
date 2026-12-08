@@ -1,0 +1,35 @@
+[package]
+name = "aoc"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "aoc"
+path = "aoc/lib.rs"
+
+[dependencies]
+itertools = "0.14.0"
+num-integer = "0.1.47"
+num-traits = "0.2.19"
+rayon = "1.11.0"
+rustc-hash = "2.1.4"
+
+[[bin]]
+name = "all"
+path = "./aoc/all.rs"
+
+[[bin]]
+name = "1_1"
+path = "01/part1.rs"
+
+[[bin]]
+name = "1_2"
+path = "01/part2.rs"
+
+[[bin]]
+name = "4_1"
+path = "04/part1.rs"
+
+[[bin]]
+name = "4_2"
+path = "04/part2.rs"
