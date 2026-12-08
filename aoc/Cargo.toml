@@ -1,0 +1,15 @@
+[package]
+name = "aoc"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+itertools.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
+num-rational.workspace = true
+rayon.workspace = true
+rustc-hash.workspace = true

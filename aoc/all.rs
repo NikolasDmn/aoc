@@ -6,10 +6,14 @@
 //!   cargo r all -- last [FLAGS] run only the most recently edited part, with
 //!                               full output; FLAGS go to that binary
 //!                               (alias: `cargo last --submit`)
+//!   cargo last --watch          rerun the last edited part on every save
 //!
-//! Needs `[[bin]] name = "all"` in Cargo.toml. It finds the `N_P` binaries
+//! Sample checks also run under `cargo test` (one `aoc_sample` test per part).
+//!
+//! Each year crate has `[[bin]] name = "all" path = "../aoc/all.rs"`. It finds the `N_P` binaries
 //! by reading the `name = "N_P"` lines of Cargo.toml.
 
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use std::time::SystemTime;
@@ -70,8 +74,9 @@ fn main() {
     }
 
     eprintln!("{DIM}building (release)...{RESET}");
-    let built = Command::new("cargo")
-        .args(["build", "--release", "--quiet"])
+    let built = Command::new(cargo())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["build", "--release", "--quiet", "--bins"])
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
@@ -90,7 +95,7 @@ fn main() {
 
 /// Every `name = "N_P"` in Cargo.toml (with the `path = ...` line that follows), sorted.
 fn find_bins() -> Vec<Bin> {
-    let toml = std::fs::read_to_string("Cargo.toml").expect("read Cargo.toml");
+    let toml = std::fs::read_to_string(manifest_dir().join("Cargo.toml")).expect("read Cargo.toml");
     let value = |l: &str, key: &str| -> Option<String> {
         let rest = l.trim().strip_prefix(key)?.trim_start().strip_prefix('=')?;
         Some(rest.trim().trim_matches('"').to_string())
@@ -118,7 +123,7 @@ fn find_bins() -> Vec<Bin> {
             });
         } else if let Some(path) = value(l, "path") {
             if let Some(last) = out.last_mut() {
-                last.path = Some(path);
+                last.path = Some(manifest_dir().join(path).display().to_string());
             }
         }
     }
@@ -144,7 +149,8 @@ fn run_last(extra: &[String]) {
         std::process::exit(1);
     };
     eprintln!("{DIM}last edited: {}{RESET}", bin.name);
-    let built = Command::new("cargo")
+    let built = Command::new(cargo())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args(["build", "--release", "--quiet", "--bin", &bin.name])
         .status()
         .map(|s| s.success())
@@ -152,7 +158,7 @@ fn run_last(extra: &[String]) {
     if !built {
         std::process::exit(1);
     }
-    let status = Command::new(format!("target/release/{}", bin.name))
+    let status = Command::new(bin_dir().join(&bin.name))
         .args(extra)
         .status()
         .expect("run binary");
@@ -160,7 +166,7 @@ fn run_last(extra: &[String]) {
 }
 
 fn run_one(name: &str, bench: bool) -> Row {
-    let mut cmd = Command::new(format!("target/release/{name}"));
+    let mut cmd = Command::new(bin_dir().join(name));
     cmd.arg("--machine")
         .stdin(Stdio::null())
         .stderr(Stdio::null());
@@ -201,6 +207,7 @@ fn run_one(name: &str, bench: bool) -> Row {
         "pass" => (format!("ok {sample_ans}"), GREEN),
         "fail" => (format!("FAIL got {sample_ans}"), RED),
         "panic" => ("sample panicked".into(), RED),
+        "error" => ("sample error".into(), RED),
         _ => ("no sample".into(), YELLOW),
     };
     if ans == "panic" {
@@ -285,4 +292,21 @@ fn format_mem(bytes: usize) -> String {
     } else {
         format!("{:.2} MB", bytes as f64 / (1024.0 * 1024.0))
     }
+}
+
+/// This year's crate dir (the `all` bin is built once per year crate).
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// The day binaries are built next to this one.
+fn bin_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| Some(p.parent()?.to_path_buf()))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn cargo() -> String {
+    std::env::var("CARGO").unwrap_or_else(|_| "cargo".into())
 }

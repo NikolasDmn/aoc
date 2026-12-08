@@ -1,72 +1,68 @@
 [package]
-name = "aoc"
+name = "y2026"
 version = "0.1.0"
 edition = "2024"
 
-[lib]
-name = "aoc"
-path = "aoc/lib.rs"
-
 [dependencies]
-itertools = "0.14.0"
-num-integer = "0.1.47"
-num-traits = "0.2.19"
-rayon = "1.11.0"
-rustc-hash = "2.1.4"
-num-rational = "0.4.0"
+aoc.workspace = true
+itertools.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
+num-rational.workspace = true
+rayon.workspace = true
+rustc-hash.workspace = true
 
 [[bin]]
 name = "all"
-path = "./aoc/all.rs"
+path = "../aoc/all.rs"
 
 [[bin]]
 name = "1_1"
-path = "./01/part1.rs"
+path = "01/part1.rs"
 
 [[bin]]
 name = "1_2"
-path = "./01/part2.rs"
+path = "01/part2.rs"
 
 [[bin]]
 name = "2_1"
-path = "./02/part1.rs"
+path = "02/part1.rs"
 
 [[bin]]
 name = "2_2"
-path = "./02/part2.rs"
+path = "02/part2.rs"
 
 [[bin]]
 name = "3_1"
-path = "./03/part1.rs"
+path = "03/part1.rs"
 
 [[bin]]
 name = "3_2"
-path = "./03/part2.rs"
+path = "03/part2.rs"
 
 [[bin]]
 name = "4_1"
-path = "./04/part1.rs"
+path = "04/part1.rs"
 
 [[bin]]
 name = "4_2"
-path = "./04/part2.rs"
+path = "04/part2.rs"
 
 [[bin]]
 name = "5_1"
-path = "./05/part1.rs"
+path = "05/part1.rs"
 
 [[bin]]
 name = "5_2"
-path = "./05/part2.rs"
+path = "05/part2.rs"
 
 [[bin]]
 name = "6_1"
-path = "./06/part1.rs"
+path = "06/part1.rs"
 
 [[bin]]
 name = "6_2"
-path = "./06/part2.rs"
-
+path = "06/part2.rs"
 
 [[bin]]
 name = "7_1"

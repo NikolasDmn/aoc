@@ -254,9 +254,20 @@ fn mismatch_report<T: Debug>(expected: &T, got: &T, color: bool) -> String {
 }
 
 /// Read `name` from the directory of the source file `file` (`file!()`).
+/// Where a `file!()`-relative path is on disk. `file!()` is relative to the
+/// workspace root (e.g. `y2026/01/part1.rs`), not to the crate, so try the
+/// crate dir and each of its parents.
+pub fn source_path(manifest_dir: &str, rel: &Path) -> PathBuf {
+    let base = Path::new(manifest_dir);
+    base.ancestors()
+        .map(|a| a.join(rel))
+        .find(|p| p.exists())
+        .unwrap_or_else(|| base.join(rel))
+}
+
 pub fn read_adjacent(file: &str, manifest_dir: &str, name: &str) -> Result<String, String> {
     let dir = Path::new(file).parent().unwrap_or(Path::new("."));
-    let candidates = [Path::new(manifest_dir).join(dir).join(name), dir.join(name)];
+    let candidates = [source_path(manifest_dir, dir).join(name), dir.join(name)];
     for p in &candidates {
         if let Ok(s) = std::fs::read_to_string(p) {
             return Ok(s);
@@ -580,8 +591,8 @@ pub fn watch_if_requested(file: &str, manifest_dir: &str) {
 
     let root = Path::new(manifest_dir);
     let parent = |f: &'static str| Path::new(f).parent().unwrap_or(Path::new("."));
-    let day_dir = root.join(Path::new(file).parent().unwrap_or(Path::new(".")));
-    let lib_dir = root.join(parent(file!()));
+    let day_dir = source_path(manifest_dir, Path::new(file).parent().unwrap_or(Path::new(".")));
+    let lib_dir = source_path(manifest_dir, parent(file!()));
     let bin = std::env::current_exe()
         .ok()
         .and_then(|p| Some(p.file_stem()?.to_string_lossy().into_owned()))

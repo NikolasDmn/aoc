@@ -1,7 +1,3 @@
-[alias]
-r = "run --release --bin"
-last = "run --release --bin all -- last"
-
+# Own target dir per year: every year has bins named 1_1, 2_1, ...
 [build]
-rustflags = ["-A", "warnings"]
-
+target-dir = "../target/y2024"

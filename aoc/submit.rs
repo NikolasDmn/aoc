@@ -3,7 +3,7 @@
 //! session cookie in `.session`.
 //!
 //! The day and part come from the binary name (`6_2` = day 6, part 2); the
-//! year from `AOC_YEAR`, else a `20xx` in the git branch name, else the
+//! year from `AOC_YEAR`, else a `y20xx` folder in the binary's or cwd's path, else the
 //! current year. Set `AOC_USER_AGENT` to your contact info, as AoC asks.
 use crate::{GREEN, RED, RESET, YELLOW};
 use std::fs;
@@ -157,21 +157,20 @@ pub fn detect_year() -> i32 {
     if let Some(y) = std::env::var("AOC_YEAR").ok().and_then(|v| v.parse().ok()) {
         return y;
     }
-    if let Ok(out) = Command::new("git")
-        .args(["branch", "--show-current"])
-        .output()
-    {
-        let branch = String::from_utf8_lossy(&out.stdout).to_string();
-        let b = branch.as_bytes();
-        for i in 0..b.len().saturating_sub(3) {
-            if b[i] == b'2'
-                && b[i + 1] == b'0'
-                && b[i + 2].is_ascii_digit()
-                && b[i + 3].is_ascii_digit()
-            {
-                return branch[i..i + 4].parse().unwrap();
-            }
-        }
+    // A `y2026` (or `2026`) folder in the binary's path (target/y2026/...)
+    // or in the current directory.
+    let year_in = |p: &std::path::Path| -> Option<i32> {
+        p.components().rev().find_map(|c| {
+            let s = c.as_os_str().to_str()?;
+            let s = s.strip_prefix('y').unwrap_or(s);
+            (s.len() == 4 && s.starts_with("20") && s.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| s.parse().ok())?
+        })
+    };
+    let exe = std::env::current_exe().ok();
+    let cwd = std::env::current_dir().ok();
+    if let Some(y) = exe.as_deref().and_then(year_in).or_else(|| cwd.as_deref().and_then(year_in)) {
+        return y;
     }
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

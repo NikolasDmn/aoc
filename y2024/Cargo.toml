@@ -1,22 +1,20 @@
 [package]
-name = "aoc"
+name = "y2024"
 version = "0.1.0"
 edition = "2024"
 
-[lib]
-name = "aoc"
-path = "aoc/lib.rs"
-
 [dependencies]
-itertools = "0.14.0"
-num-integer = "0.1.47"
-num-traits = "0.2.19"
-rayon = "1.11.0"
-rustc-hash = "2.1.4"
+aoc.workspace = true
+itertools.workspace = true
+num-integer.workspace = true
+num-traits.workspace = true
+num-rational.workspace = true
+rayon.workspace = true
+rustc-hash.workspace = true
 
 [[bin]]
 name = "all"
-path = "./aoc/all.rs"
+path = "../aoc/all.rs"
 
 [[bin]]
 name = "1_1"

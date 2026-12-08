@@ -16,24 +16,39 @@ BOLD="\033[1m"
 RESET="\033[0m"
 
 # 1. Arguments
-if [ $# -ne 1 ] || ! [[ "$1" =~ ^[0-9]+$ ]] || ((10#$1 < 1 || 10#$1 > 25)); then
-  echo -e "${RED}Usage: $0 <day 1-25>${RESET}"
-  echo "Example: $0 6"
+usage() {
+  echo -e "${RED}Usage: $0 <day 1-25> [year]${RESET}"
+  echo "Example: $0 6        (year: the yYYYY folder you are in, else the newest one)"
+  echo "         $0 6 2025"
   exit 1
-fi
+}
+[ $# -ge 1 ] && [ $# -le 2 ] || usage
+[[ "$1" =~ ^[0-9]+$ ]] && ((10#$1 >= 1 && 10#$1 <= 25)) || usage
 DAY_INT=$((10#$1))
 DAY_PAD=$(printf "%02d" "$DAY_INT")
 DIR="./$DAY_PAD"
 
-# 2. Year from git branch name, else system year
-BRANCH_NAME=$(git branch --show-current 2>/dev/null || true)
-YEAR=$(grep -oE '20[0-9]{2}' <<<"$BRANCH_NAME" | head -n 1 || true)
-if [ -z "$YEAR" ]; then
-  YEAR=$(date +%Y)
-  echo -e "${YELLOW}⚠️  No year in branch name '$BRANCH_NAME'. Using system year: $YEAR${RESET}"
+# 2. Year: argument, else the yYYYY folder we are in, else the newest yYYYY
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+SESSION_FILE="$ROOT/$SESSION_FILE"
+if [ $# -eq 2 ]; then
+  [[ "$2" =~ ^20[0-9]{2}$ ]] || usage
+  YEAR=$2
+elif [[ "$(pwd)/" =~ ^$ROOT/y(20[0-9]{2})/ ]]; then
+  YEAR=${BASH_REMATCH[1]}
 else
-  echo -e "${BLUE}📅 Year from git branch: ${BOLD}$YEAR${RESET}"
+  YEAR=$(ls -d "$ROOT"/y20[0-9][0-9]/ 2>/dev/null | sort | tail -n 1 | grep -oE '20[0-9]{2}' || true)
+  [ -n "$YEAR" ] || {
+    echo -e "${RED}No yYYYY folder. Run ./new_year.sh first.${RESET}"
+    exit 1
+  }
 fi
+[ -d "$ROOT/y$YEAR" ] || {
+  echo -e "${RED}No folder y$YEAR. Run ./new_year.sh $YEAR first.${RESET}"
+  exit 1
+}
+cd "$ROOT/y$YEAR"
+echo -e "${BLUE}📅 Year: ${BOLD}$YEAR${RESET} (y$YEAR/)"
 
 # 3. Session cookie (optional)
 COOKIE=""
@@ -52,12 +67,6 @@ fetch() {
     curl -sS -A "$USER_AGENT" "$@" "$url"
   fi
 }
-
-ensure_ignored() {
-  grep -qxF "$1" .gitignore 2>/dev/null || echo "$1" >>.gitignore
-}
-ensure_ignored ".session"
-ensure_ignored "*/input.txt"
 
 echo -e "${BLUE}${BOLD}🎄 Scaffolding Day $DAY_PAD ($YEAR)...${RESET}"
 mkdir -p "$DIR"
@@ -139,6 +148,6 @@ for PART in 1 2; do
   fi
 done
 
-echo -e "${BOLD}${GREEN}🚀 Ready. Run: cargo r ${DAY_INT}_1 -- --sample${RESET}"
+echo -e "${BOLD}${GREEN}🚀 Ready. Run (in y$YEAR/): cargo r ${DAY_INT}_1 -- --sample${RESET}"
 echo -e "${BLUE}   Live reload: cargo r ${DAY_INT}_1 -- --watch   |   all samples: cargo test${RESET}"
 
